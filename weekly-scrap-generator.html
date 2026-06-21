@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>월요카톡 → PNG 생성기</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css"
+/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root {
+    /* 카드(=PNG) 디자인 토큰 — 원본 이미지 기준 */
+    --page-bg: #0c0d11;
+    --card-bg: #16171c;
+    --card-bg2: #121318;
+    --text: #ecedf1;
+    --muted: #8a8b94;
+    --muted-2: #6b6c75;
+    --divider: #23242b;
+
+    --c-red: #ff5d6c;
+    --c-blue: #4d9fff;
+    --c-green: #2fd18b;
+    --c-amber: #ffc24d;
+    --c-purple: #b58bff;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Pretendard", system-ui, -apple-system, sans-serif;
+    background: #1a1b20;
+    color: #e8e8ee;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== 작업 화면(도구) 레이아웃 ===== */
+  .app {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  @media (max-width: 980px) {
+    .app { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: #232429;
+    border: 1px solid #33343c;
+    border-radius: 14px;
+    padding: 18px;
+    align-self: start;
+    position: sticky;
+    top: 24px;
+  }
+  @media (max-width: 980px) { .panel { position: static; } }
+
+  .panel h1 { font-size: 17px; margin: 0 0 4px; }
+  .panel .sub { font-size: 12px; color: #9a9ba4; margin: 0 0 16px; line-height: 1.5; }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block; font-size: 12px; font-weight: 600;
+    color: #b9bac2; margin-bottom: 6px;
+  }
+  .field textarea, .field input {
+    width: 100%; background: #1a1b20; border: 1px solid #3a3b44;
+    border-radius: 8px; color: #ecedf1; padding: 9px 10px; font-size: 13px;
+    font-family: inherit; outline: none;
+  }
+  .field textarea:focus, .field input:focus { border-color: #5b8cff; }
+  .field textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid2 .field { margin-bottom: 0; }
+
+  .section-label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: #7d7e87; margin: 18px 0 8px; font-weight: 700;
+  }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: #5b8cff; color: #fff; border: none; border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+    font-family: inherit; width: 100%;
+  }
+  .btn:hover { background: #4a7ef0; }
+  .btn.ghost { background: #2c2d34; color: #d8d9e0; border: 1px solid #3a3b44; }
+  .btn.ghost:hover { background: #33343c; }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+
+  .file-hint {
+    font-size: 11px; color: #7d7e87; margin-top: 6px; line-height: 1.5;
+  }
+
+  .week-nav {
+    display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px;
+  }
+  .week-nav .grid2 { flex: 1; margin-bottom: 0; }
+  .week-btns { display: flex; flex-direction: column; gap: 4px; padding-bottom: 1px; }
+  .week-btn {
+    background: #2c2d34; border: 1px solid #3a3b44; color: #d8d9e0;
+    border-radius: 6px; padding: 0; width: 28px; height: 28px;
+    font-size: 12px; cursor: pointer; font-family: inherit; line-height: 1;
+  }
+  .week-btn:hover { background: #33343c; }
+
+  /* ===== 미리보기 영역 ===== */
+  .previews { display: flex; flex-direction: row; gap: 28px; align-items: flex-start; }
+  .preview-block .cap {
+    font-size: 12px; color: #9a9ba4; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .preview-block .cap .dl {
+    background: #2c2d34; border: 1px solid #3a3b44; color: #d8d9e0;
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    font-family: inherit;
+  }
+  .preview-block .cap .dl:hover { background: #33343c; }
+  .card-scroller { overflow-x: auto; }
+
+  /* ===== 카드(PNG로 캡처되는 영역) ===== */
+  .card {
+    width: 540px;
+    height: 960px;
+    display: flex;
+    flex-direction: column;
+    background: var(--page-bg);
+    padding: 18px 18px 14px;
+    border-radius: 18px;
+    color: var(--text);
+  }
+
+  .ticker {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding-bottom: 10px; border-bottom: 1px solid var(--divider);
+  }
+  .ticker .item { text-align: center; }
+  .ticker .item:first-child { text-align: left; }
+  .ticker .item:last-child { text-align: right; }
+  .ticker .t-label {
+    font-size: 11px; color: var(--muted-2); font-weight: 500; margin-bottom: 3px;
+    letter-spacing: .02em;
+  }
+  .ticker .t-value { font-size: 16px; font-weight: 800; color: var(--text); }
+
+  .head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin: 10px 0 10px;
+  }
+  .head .title { font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+  .head .meta { display: flex; align-items: center; gap: 8px; }
+  .head .date { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .head .week {
+    font-size: 11px; color: #b8b9c1; font-weight: 600;
+    border: 1px solid #34353d; border-radius: 999px; padding: 2px 9px;
+    background: #1b1c22;
+  }
+
+  .cards { display: flex; flex-direction: column; justify-content: space-between; flex: 1; }
+  .news {
+    position: relative; overflow: hidden;
+    background: linear-gradient(135deg, var(--card-bg), var(--card-bg2));
+    border-radius: 11px;
+    border-left: 3px solid var(--accent);
+    padding: 11px 13px;
+  }
+  .news::after {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0;
+    width: 55%;
+    background: radial-gradient(120% 120% at 100% 50%, var(--accent), transparent 60%);
+    opacity: .07; pointer-events: none;
+  }
+  .news .n-title {
+    font-size: 15px; font-weight: 800; color: var(--accent);
+    margin: 0 0 5px; line-height: 1.3; position: relative;
+  }
+  .news .n-body {
+    font-size: 14px; color: #9c9da6; line-height: 1.55; position: relative;
+  }
+
+  .footer {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 12px;
+    font-size: 11px; color: #3c3d45; font-weight: 600;
+  }
+  .footer .f-title { letter-spacing: .22em; }
+  .footer .f-time { letter-spacing: .05em; }
+
+  .empty { color: #777; font-size: 13px; padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== 컨트롤 패널 ===== -->
+  <div class="panel">
+    <h1>월요카톡 → PNG</h1>
+    <p class="sub">txt를 붙여넣거나 파일로 불러오면 국내·국제 카드를 미리보고 각각 PNG로 저장합니다. 시세 값은 txt에 없어 직접 입력합니다.</p>
+
+    <div class="field">
+      <label>txt 파일 불러오기</label>
+      <input type="file" id="fileInput" accept=".txt" />
+      <div class="file-hint">불러오면 아래 본문·날짜·주차가 자동 채워집니다.</div>
+    </div>
+
+    <div class="field">
+      <label>본문 (월요카톡 txt 내용)</label>
+      <textarea id="rawText" placeholder="여기에 txt 내용을 붙여넣으세요"></textarea>
+    </div>
+
+    <div class="week-nav">
+      <div class="grid2">
+        <div class="field">
+          <label>날짜</label>
+          <input type="text" id="fDate" readonly />
+        </div>
+        <div class="field">
+          <label>주차</label>
+          <input type="text" id="fWeek" readonly />
+        </div>
+      </div>
+      <div class="week-btns">
+        <button class="week-btn" id="weekNext">▲</button>
+        <button class="week-btn" id="weekPrev">▼</button>
+      </div>
+    </div>
+
+    <div class="section-label">국내 카드 상단 시세</div>
+    <div class="grid2">
+      <div class="field"><label>KOSPI</label><input id="mKospi" /></div>
+      <div class="field"><label>USD/KRW</label><input id="mUsd" /></div>
+      <div class="field"><label>휘발유</label><input id="mOil" /></div>
+      <div class="field"><label>금 1돈</label><input id="mGold" /></div>
+      <div class="field"><label>서울 기온</label><input id="mWx" /></div>
+    </div>
+
+    <div class="section-label">국제 카드 상단 시세</div>
+    <div class="grid2">
+      <div class="field"><label>S&amp;P 500</label><input id="mSp" /></div>
+      <div class="field"><label>NASDAQ</label><input id="mNas" /></div>
+      <div class="field"><label>WTI</label><input id="mWti" /></div>
+      <div class="field"><label>BTC</label><input id="mBtc" /></div>
+    </div>
+
+    <div class="btn-row" style="margin-top:18px;">
+      <button class="btn" id="renderBtn">미리보기 갱신</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" id="dlAllBtn">국내·국제 모두 PNG 저장</button>
+    </div>
+  </div>
+
+  <!-- ===== 미리보기 ===== -->
+  <div class="previews">
+    <div class="preview-block">
+      <div class="cap">
+        <span>국내</span>
+        <button class="dl" data-target="cardKr">PNG 저장</button>
+      </div>
+      <div class="card-scroller">
+        <div class="card" id="cardKr"><div class="empty">본문을 입력하고 “미리보기 갱신”을 누르세요.</div></div>
+      </div>
+    </div>
+
+    <div class="preview-block">
+      <div class="cap">
+        <span>국제</span>
+        <button class="dl" data-target="cardIntl">PNG 저장</button>
+      </div>
+      <div class="card-scroller">
+        <div class="card" id="cardIntl"><div class="empty">본문을 입력하면 여기에 표시됩니다.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const ACCENTS = ['var(--c-red)', 'var(--c-blue)', 'var(--c-green)', 'var(--c-amber)', 'var(--c-purple)'];
+  const $ = (id) => document.getElementById(id);
+
+  // ---- 날짜/주차 자동 계산 ----
+  let currentMonday = getNextMonday();
+
+  function getNextMonday() {
+    const today = new Date();
+    const day = today.getDay();
+    const diff = (1 - day + 7) % 7 || 7; // 오늘이 월요일이면 +7, 아니면 다음 월요일까지
+    const d = new Date(today);
+    d.setDate(today.getDate() + diff);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  function getISOWeek(d) {
+    const date = new Date(d.getTime());
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() + 3 - (date.getDay() + 6) % 7);
+    const jan4 = new Date(date.getFullYear(), 0, 4);
+    return 1 + Math.round(((date - jan4) / 86400000 - 3 + (jan4.getDay() + 6) % 7) / 7);
+  }
+
+  function formatDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}.${m}.${day}`;
+  }
+
+  function applyDateWeek() {
+    $('fDate').value = formatDate(currentMonday);
+    $('fWeek').value = getISOWeek(currentMonday) + 'W';
+    if ($('rawText').value.trim()) render();
+    saveAll();
+  }
+
+  // ---- localStorage 저장/복원 ----
+  const STORAGE_KEY = 'weekly-scrap-v1';
+  const FIELD_IDS = ['rawText','mKospi','mUsd','mOil','mGold','mWx','mSp','mNas','mWti','mBtc'];
+
+  function saveAll() {
+    const data = { currentMonday: currentMonday.toISOString() };
+    FIELD_IDS.forEach(id => { data[id] = $(id).value; });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
+
+  function loadAll() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (!d) return false;
+      FIELD_IDS.forEach(id => { if (d[id] !== undefined) $(id).value = d[id]; });
+      if (d.currentMonday) {
+        currentMonday = new Date(d.currentMonday);
+        $('fDate').value = formatDate(currentMonday);
+        $('fWeek').value = getISOWeek(currentMonday) + 'W';
+      }
+      return true;
+    } catch { return false; }
+  }
+
+  function nowStamp() {
+    const d = new Date();
+    const m  = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const h  = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${m}.${dd} ${h}:${mi}`;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // ---- txt 파싱 ----
+  // 빈 줄 기준으로 블록을 나누고, 섹션 헤더(국내/세계·국제)를 만나면 대상 배열을 전환.
+  function parse(text) {
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+    const blocks = [];
+    let cur = [];
+    for (const ln of lines) {
+      if (ln.trim() === '') {
+        if (cur.length) { blocks.push(cur); cur = []; }
+      } else {
+        cur.push(ln);
+      }
+    }
+    if (cur.length) blocks.push(cur);
+
+    let date = '', week = '';
+    const kr = [], intl = [];
+    let target = kr;
+
+    blocks.forEach((b, i) => {
+      const joined = b.join(' ');
+      // 첫 블록 = 날짜/주차 줄
+      if (i === 0) {
+        const d = b[0].match(/(\d{2})(\d{2})(\d{2})/);
+        if (d) date = '20' + d[1] + '.' + d[2] + '.' + d[3];
+        const w = b[0].match(/(\d+)\s*W/i);
+        if (w) week = w[1] + 'W';
+        return;
+      }
+      // 섹션 헤더 감지
+      const isHeader = b.length <= 2 &&
+        (/국내|국제|세계/.test(joined)) &&
+        (/이슈|뉴스|경제/.test(joined));
+      if (isHeader) {
+        target = /세계|국제/.test(joined) ? intl : kr;
+        return;
+      }
+      // 뉴스 아이템: 첫 줄=제목, 나머지=본문
+      const title = b[0].trim();
+      const body = b.slice(1).join('\n').trim();
+      if (title) target.push({ title, body });
+    });
+
+    return { date, week, kr, intl };
+  }
+
+  function newsHtml(items) {
+    return items.map((it, i) => {
+      const accent = ACCENTS[i % ACCENTS.length];
+      const body = escapeHtml(it.body).replace(/\n/g, '<br>');
+      return `<div class="news" style="--accent:${accent}">
+        <div class="n-title">${escapeHtml(it.title)}</div>
+        <div class="n-body">${body}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function tickerHtml(pairs) {
+    return `<div class="ticker">` + pairs.map(([label, value]) =>
+      `<div class="item"><div class="t-label">${label}</div><div class="t-value">${value}</div></div>`
+    ).join('') + `</div>`;
+  }
+
+  function buildKr(data) {
+    const ticker = tickerHtml([
+      ['KOSPI', $('mKospi').value],
+      ['USD/KRW', $('mUsd').value],
+      ['휘발유', $('mOil').value],
+      ['금 1돈', $('mGold').value],
+      ['서울', $('mWx').value],
+    ]);
+    return ticker + `
+      <div class="head">
+        <div class="title"><span>🍀</span> 국내 이슈</div>
+        <div class="meta"><span class="date">${data.date}</span><span class="week">${data.week}</span></div>
+      </div>
+      <div class="cards">${newsHtml(data.kr)}</div>
+      <div class="footer"><span class="f-title">WEEKLY NEWS</span><span class="f-time">${nowStamp()} 기준</span></div>`;
+  }
+
+  function buildIntl(data) {
+    const ticker = tickerHtml([
+      ['S&P 500', $('mSp').value],
+      ['NASDAQ', $('mNas').value],
+      ['WTI', $('mWti').value],
+      ['BTC', $('mBtc').value],
+    ]);
+    return ticker + `
+      <div class="head">
+        <div class="title"><span>🌍</span> 국제 뉴스</div>
+        <div class="meta"><span class="date">${data.date}</span><span class="week">${data.week}</span></div>
+      </div>
+      <div class="cards">${newsHtml(data.intl)}</div>
+      <div class="footer"><span class="f-title">WEEKLY NEWS</span><span class="f-time">${nowStamp()} 기준</span></div>`;
+  }
+
+  function render() {
+    const raw = $('rawText').value.trim();
+    if (!raw) return;
+    const data = parse(raw);
+    // 자동 파싱값이 비어있지 않으면 입력란에 반영(이미 입력했으면 사용자 값 우선)
+    if (data.date && !$('fDate').value) $('fDate').value = data.date;
+    if (data.week && !$('fWeek').value) $('fWeek').value = data.week;
+    data.date = $('fDate').value || data.date;
+    data.week = $('fWeek').value || data.week;
+
+    $('cardKr').innerHTML = data.kr.length ? buildKr(data)
+      : '<div class="empty">국내 항목을 찾지 못했습니다.</div>';
+    $('cardIntl').innerHTML = data.intl.length ? buildIntl(data)
+      : '<div class="empty">국제 항목을 찾지 못했습니다.</div>';
+    saveAll();
+  }
+
+  async function downloadCard(id, suffix) {
+    const el = $(id);
+    if (!el || el.querySelector('.empty')) { alert('먼저 미리보기를 갱신하세요.'); return; }
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const captured = await html2canvas(el, {
+      scale: 2,
+      backgroundColor: '#0c0d11',
+      useCORS: true,
+      logging: false,
+    });
+
+    const OUT_W = 1080, OUT_H = 1920;
+    const target = document.createElement('canvas');
+    target.width = OUT_W;
+    target.height = OUT_H;
+    const ctx = target.getContext('2d');
+    ctx.fillStyle = '#0c0d11';
+    ctx.fillRect(0, 0, OUT_W, OUT_H);
+    const dx = Math.round((OUT_W - captured.width) / 2);
+    ctx.drawImage(captured, dx, 0);
+
+    const a = document.createElement('a');
+    const date = ($('fDate').value || 'weekly').replace(/\./g, '-');
+    a.download = `${date}_${suffix}.png`;
+    a.href = target.toDataURL('image/png');
+    a.click();
+  }
+
+  // ---- 이벤트 ----
+  $('weekNext').addEventListener('click', () => {
+    currentMonday.setDate(currentMonday.getDate() + 7);
+    applyDateWeek();
+  });
+  $('weekPrev').addEventListener('click', () => {
+    currentMonday.setDate(currentMonday.getDate() - 7);
+    applyDateWeek();
+  });
+
+  // 저장된 데이터 복원, 없으면 다음 월요일로 초기화
+  if (loadAll()) {
+    render();
+  } else {
+    applyDateWeek();
+  }
+
+  $('renderBtn').addEventListener('click', render);
+  $('rawText').addEventListener('input', () => { /* 입력 중 자동 미리보기 */ render(); });
+
+  // 시세/날짜 입력 변경 시 즉시 반영 + 저장
+  document.querySelectorAll('.panel input').forEach(inp => {
+    inp.addEventListener('input', () => { if ($('rawText').value.trim()) render(); else saveAll(); });
+  });
+
+  $('fileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      $('rawText').value = reader.result;
+      // 파일에서 날짜/주차 새로 파싱(기존 입력 덮어쓰기)
+      $('fDate').value = ''; $('fWeek').value = '';
+      render();
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  document.querySelectorAll('.dl').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.target;
+      downloadCard(id, id === 'cardKr' ? '국내이슈' : '국제뉴스');
+    });
+  });
+
+  $('dlAllBtn').addEventListener('click', async () => {
+    await downloadCard('cardKr', '국내이슈');
+    await downloadCard('cardIntl', '국제뉴스');
+  });
+
+  // ---- 티커 자동 포맷 ----
+  function tickerFmt(id, formatter) {
+    $(id).addEventListener('blur', () => {
+      const result = formatter($(id).value);
+      if (result !== null) {
+        $(id).value = result;
+        if ($('rawText').value.trim()) render();
+      }
+    });
+  }
+
+  function toComma(str) {
+    const n = parseFloat(str.replace(/[^0-9.]/g, ''));
+    return isNaN(n) ? null : n.toLocaleString('ko-KR');
+  }
+
+  // 쉼표만
+  tickerFmt('mKospi', toComma);
+  tickerFmt('mSp',    toComma);
+  tickerFmt('mNas',   toComma);
+
+  // 쉼표 + 원
+  tickerFmt('mUsd', v => {
+    const n = parseFloat(v.replace(/[^0-9.]/g, ''));
+    return isNaN(n) ? null : n.toLocaleString('ko-KR') + '원';
+  });
+  tickerFmt('mOil', v => {
+    const n = parseFloat(v.replace(/[^0-9.]/g, ''));
+    return isNaN(n) ? null : n.toLocaleString('ko-KR') + '원';
+  });
+
+  // 금: 95.4 → 95.4만원 / 954000 → 95.4만원
+  tickerFmt('mGold', v => {
+    const n = parseFloat(v.replace(/[^0-9.]/g, ''));
+    if (isNaN(n)) return null;
+    const man = n >= 10000 ? n / 10000 : n;
+    return +man.toFixed(1) + '만원';
+  });
+
+  // 기온: "14 22" → "14° / 22°"
+  tickerFmt('mWx', v => {
+    const nums = v.match(/-?\d+/g);
+    return (nums && nums.length >= 2) ? `${nums[0]}° / ${nums[1]}°` : null;
+  });
+
+  // WTI: 94.75 → $94.75
+  tickerFmt('mWti', v => {
+    const n = parseFloat(v.replace(/[^0-9.]/g, ''));
+    return isNaN(n) ? null : '$' + n.toFixed(2);
+  });
+
+  // BTC: 80618 → $80,618
+  tickerFmt('mBtc', v => {
+    const n = parseFloat(v.replace(/[^0-9.]/g, ''));
+    return isNaN(n) ? null : '$' + Math.round(n).toLocaleString('ko-KR');
+  });
+</script>
+</body>
+</html>
